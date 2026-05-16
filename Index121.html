@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mahi Sports TV - Pro Broadcast 7.4 (Secured System)</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@500;700;800&family=Oswald:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+        :root {
+            --panel-gap: 0px;
+            --panel-bg: rgba(10, 15, 25, 0.95);
+            --panel-shadow: 0 8px 25px rgba(0,0,0,0.8);
+            --border-radius: 4px;
+            
+            --score-bg: #004c99; --score-text: #ffffff;
+            --info-bg: #0088cc; --info-text: #ffffff;
+            --bat-bg: rgba(255,255,255,0.05); --bat-text: #ffffff;
+            --bowl-bg: rgba(0,0,0,0.3); --bowl-text: #ffffff;
+        }
+
+        body, html { width: 100vw; height: 100vh; overflow: hidden; background: transparent; font-family: 'Rajdhani', sans-serif; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 2vh; }
+
+        .broadcast-graphic { 
+            width: 100%; max-width: 1150px; margin: 0 auto; 
+            display: none; flex-direction: column; align-items: center; 
+            position: relative; z-index: 50; 
+            transform: translateY(150px); opacity: 0; 
+            transition: transform 0.6s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.6s ease; 
+        }
+        .broadcast-graphic.show-ui { transform: translateY(0); opacity: 1; }
+
+        .main-panel { 
+            display: flex; flex-direction: row; height: 58px; width: 100%; 
+            background: var(--panel-bg); gap: var(--panel-gap); 
+            border-radius: var(--border-radius); box-shadow: var(--panel-shadow); position: relative;
+            overflow: hidden; 
+        }
+
+        #logo-bat-box { order: 1; }
+        #score-box-content { order: 2; }
+        #info-box-wrapper { order: 3; } 
+        #bat-box-content { order: 4; }
+        #bowl-box-content { order: 5; }
+        #logo-bowl-box { order: 6; }
+
+        .logo-box { 
+            width: 58px; flex: 0 0 58px; 
+            background: rgba(255,255,255,0.1); 
+            display: flex; justify-content: center; align-items: center; 
+            position: relative; z-index: 5;
+        }
+        .team-logo-img { width: 85%; height: 85%; object-fit: contain; z-index: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5)); }
+
+        .score-box { width: 145px; flex: 0 0 145px; background: var(--score-bg); color: var(--score-text) !important; display: flex; flex-direction: column; justify-content: center; padding: 0 10px; position: relative;}
+        .team-name { font-family: 'Bebas Neue'; font-size: 15px; letter-spacing: 1.5px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 4px;}
+        .score-line { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; flex-wrap: nowrap;}
+        .main-score { font-family: 'Oswald'; font-size: 26px; font-weight: 700; line-height: 1; white-space: nowrap; }
+        .overs { font-size: 13px; font-weight: 700; white-space: nowrap; opacity: 0.9;}
+        .pp-tag { background: #ff4757; color: #fff; font-family: 'Oswald'; font-size: 9px; padding: 1px 3px; border-radius: 2px; display: none; align-items: center; justify-content: center; transform: translateY(-2px); }
+
+        .info-box { width: 145px; flex: 0 0 145px; background: var(--info-bg); color: var(--info-text) !important; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 6px; text-align: center;}
+        #info-box-content { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; animation: fadeInfoAnim 0.5s ease-in-out;}
+
+        .bat-box { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; background: var(--bat-bg); color: var(--bat-text) !important; }
+        .player-row { flex: 1; display: flex; align-items: center; justify-content: space-between; padding: 0 15px; border-bottom: 1px solid rgba(255,255,255,0.1); height: 50%;}
+        .player-row:last-child { border-bottom: none; }
+        .non-striker { opacity: 0.7; }
+        
+        .p-name-wrapper { display: flex; align-items: center; flex: 1 1 auto; overflow: hidden; padding-right: 5px; }
+        .p-name { font-size: 15px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+        .p-grade { font-size: 11px; font-weight: 800; padding: 1px 5px; border-radius: 4px; margin-left: 6px; font-family: 'Oswald'; display: none; letter-spacing: 0.5px; flex: 0 0 auto;}
+        .b1-grade { background: #ff4757; color: #fff; box-shadow: 0 0 5px rgba(255,71,87,0.5); }
+        .b2-grade { background: #3498db; color: #fff; box-shadow: 0 0 5px rgba(52,152,219,0.5); }
+        .b3-grade { background: #2ecc71; color: #fff; box-shadow: 0 0 5px rgba(46,204,113,0.5); }
+
+        .p-stats { display: flex; align-items: baseline; flex: 0 0 auto; }
+        .p-runs { font-size: 16px; font-weight: 800; font-family: 'Oswald';}
+        .p-balls { font-size: 12px; margin-left: 4px; font-weight: 600;}
+
+        .bowl-box { width: 185px; flex: 0 0 185px; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; background: var(--bowl-bg); color: var(--bowl-text) !important; padding: 0 10px;}
+        .bw-row { display: flex; align-items: baseline; gap: 6px; width: 100%; justify-content: flex-end; white-space: nowrap;}
+        .bw-name { font-size: 15px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; text-align: right;}
+        .bw-figs { font-family: 'Oswald'; font-size: 16px; font-weight: 700; flex: 0 0 auto;}
+        .bw-overs { font-size: 12px; margin-left: 2px; font-weight: 600; flex: 0 0 auto;}
+        .timeline { display: flex; gap: 3px; margin-top: 2px; justify-content: flex-end; flex-wrap: wrap; width: 100%;}
+        .ball { height: 14px; min-width: 14px; padding: 0 3px; border-radius: 2px; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 800; color: #000; background: #ddd; font-family: 'Oswald'; }
+        .b-6 { background: #2ecc71; color: #fff; }
+        .b-4 { background: #00a8ff; color: #fff; }
+        .b-w { background: #ff4757; color: #fff; }
+        .b-ex { background: #f1c40f; }
+
+        @keyframes fadeInfoAnim { 0% { opacity: 0; transform: scale(0.95); } 100% { opacity: 1; transform: scale(1); } }
+
+        .inline-msg-box { flex: 1; display: none; flex-direction: row; align-items: center; justify-content: space-between; background: linear-gradient(135deg, #0f172a, #1e293b); margin: 0; padding: 0; height: 100%; width: 100%; position: absolute; z-index: 20;}
+        .break-left-txt { display: flex; flex-direction: column; justify-content: center; padding-left: 25px; flex: 1; }
+        .inline-msg-txt { font-family: 'Bebas Neue'; font-size: 28px; letter-spacing: 2px; line-height: 1; color: #ffc107; text-shadow: 0 2px 4px rgba(0,0,0,0.8);}
+        .inline-msg-sub { font-family: 'Rajdhani'; font-size: 13px; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 1px;}
+        .inline-target-box { display: flex; flex-direction: row; align-items: center; gap: 10px; background: #ff4757; height: 100%; padding: 0 25px; box-shadow: -5px 0 15px rgba(0,0,0,0.4); }
+        .inline-target-lbl { font-family: 'Oswald'; font-size: 16px; font-weight: 700; color: #fff; letter-spacing: 1px;}
+        .inline-target-val { font-family: 'Bebas Neue'; font-size: 38px; color: #fff; line-height: 1; text-shadow: 0 2px 5px rgba(0,0,0,0.4);}
+
+        /* THEMES */
+        body.theme-1 { --panel-bg: #e2e8f0; --score-bg: #0f172a; --info-bg: #3b82f6; --bat-bg: transparent; --bowl-bg: #cbd5e1; --score-text: #fff; --bat-text: #0f172a; --bowl-text: #0f172a; } 
+        body.theme-1 .logo-box { background: #ffffff; border-right: 1px solid #ccc; border-left: 1px solid #ccc;}
+        body.theme-2 { --panel-bg: #081226; --score-bg: #030812; --info-bg: #112240; --bat-bg: transparent; --bowl-bg: rgba(255,204,0,0.05); --score-text: #ffcc00; } 
+        body.theme-2 .main-panel { border-top: 3px solid #ffcc00; overflow: visible;}
+        body.theme-2 .logo-box { background: #ffffff; border-radius: 50%; border: 2px solid #ffcc00; width: 62px; height: 62px; transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.5); margin: 0 5px;}
+        body.theme-2 #bat-box-content { order: 3; } body.theme-2 #info-box-wrapper { order: 4; border-left: 1px solid #ffcc00; border-right: 1px solid #ffcc00;} 
+        body.theme-3 { --panel-gap: 6px; --panel-bg: transparent; --score-bg: linear-gradient(135deg, #1e3c72, #2a5298); --info-bg: rgba(0,0,0,0.85); --bat-bg: rgba(10,15,25,0.9); --bowl-bg: rgba(10,15,25,0.9); --info-text: #f1c40f; } 
+        body.theme-3 .main-panel { overflow: visible; }
+        body.theme-3 .score-box, body.theme-3 .info-box, body.theme-3 .bat-box, body.theme-3 .bowl-box, body.theme-3 .logo-box { border-radius: 6px; box-shadow: 0 8px 20px rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.1); }
+        body.theme-3 #bat-box-content { order: 3; } body.theme-3 #bowl-box-content { order: 4; } body.theme-3 #info-box-wrapper { order: 5; } 
+        body.theme-4 { --panel-bg: transparent; --panel-gap: 4px; --score-bg: #0a192f; --info-bg: rgba(0,0,0,0.8); --bat-bg: rgba(10,25,47,0.9); --bowl-bg: rgba(10,25,47,0.9); --score-text: #00e5ff; } 
+        body.theme-4 .main-panel { overflow: visible; padding: 0 15px;}
+        body.theme-4 .score-box, body.theme-4 .info-box, body.theme-4 .bat-box, body.theme-4 .bowl-box, body.theme-4 .logo-box { transform: skewX(-15deg); border-left: 3px solid #00e5ff; border-radius: 2px;} 
+        body.theme-4 .score-box > *, body.theme-4 .info-box > *, body.theme-4 .bat-box > *, body.theme-4 .bowl-box > *, body.theme-4 .logo-box > * { transform: skewX(15deg); }
+        body.theme-4 .logo-box { background: #000; }
+        body.theme-5 { --panel-bg: transparent; --panel-gap: 5px; --score-bg: #000; --info-bg: rgba(0,255,135,0.1); --bat-bg: #0a1410; --bowl-bg: #0a1410; --score-text: #00ff87; } 
+        body.theme-5 .main-panel { overflow: visible; }
+        body.theme-5 .score-box, body.theme-5 .info-box, body.theme-5 .bat-box, body.theme-5 .bowl-box, body.theme-5 .logo-box { border-radius: 6px; border: 1px solid #00ff87; box-shadow: 0 0 15px rgba(0,255,135,0.2); } 
+        body.theme-5 .logo-box { background: #000; }
+        body.theme-5 #info-box-wrapper { order: 2; } body.theme-5 #score-box-content { order: 3; } 
+        body.theme-7 { --panel-bg: #111; --score-bg: #39ff14; --info-bg: #222; --bat-bg: transparent; --bowl-bg: #1a1a1a; --score-text: #000; } 
+        body.theme-7 .main-panel { border-top: 5px solid #39ff14; } 
+        body.theme-7 .logo-box { background: #000; border-right: 2px solid #39ff14; border-left: 2px solid #39ff14;}
+        body.theme-7 #bat-box-content { order: 3; } body.theme-7 #info-box-wrapper { order: 4; } 
+        body.theme-11 { --panel-bg: #004d40; --score-bg: #ffb300; --info-bg: #00695c; --bat-bg: transparent; --bowl-bg: rgba(0,0,0,0.2); --score-text: #000; } 
+        body.theme-11 .main-panel { border-radius: 50px; }
+        body.theme-11 .logo-box { background: #ffffff; }
+        body.theme-13 { --panel-bg: #ffffff; --score-bg: #f8f9fa; --info-bg: #e9ecef; --bat-bg: transparent; --bowl-bg: #f8f9fa; --score-text: #8b0000; --bat-text: #000; --bowl-text: #000; --info-text: #000;} 
+        body.theme-13 .main-panel { border: 1px solid #dee2e6; border-top: 4px solid #8b0000; } 
+        body.theme-13 .logo-box { background: #fff; }
+        body.theme-6 .logo-box, body.theme-8 .logo-box, body.theme-9 .logo-box, body.theme-10 .logo-box, body.theme-12 .logo-box, body.theme-14 .logo-box, body.theme-15 .logo-box, body.theme-16 .logo-box, body.theme-17 .logo-box, body.theme-18 .logo-box, body.theme-19 .logo-box, body.theme-20 .logo-box {
+            background: linear-gradient(135deg, rgba(255,255,255,0.2), rgba(0,0,0,0.5));
+            border-right: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .fullscreen-vfx { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; display: flex; justify-content: center; align-items: center; z-index: 9999; opacity: 0; pointer-events: none; transition: opacity 0.4s ease, background 0.4s ease; }
+        .fullscreen-vfx.show.vfx-bg-w { background: radial-gradient(circle, rgba(255,0,0,0.4) 0%, rgba(0,0,0,0.8) 80%); opacity: 1; }
+        .fullscreen-vfx.show.vfx-bg-6 { background: radial-gradient(circle, rgba(46,204,113,0.4) 0%, rgba(0,0,0,0.8) 80%); opacity: 1; }
+        .fullscreen-vfx.show.vfx-bg-4 { background: radial-gradient(circle, rgba(0,168,255,0.4) 0%, rgba(0,0,0,0.8) 80%); opacity: 1; }
+        .fullscreen-vfx.show { opacity: 1; background: rgba(0,0,0,0.7); }
+        .vfx-content { font-family: 'Bebas Neue'; font-size: clamp(120px, 20vw, 280px); font-weight: bold; letter-spacing: 5px; text-align: center; line-height: 1; }
+        .vfx-style-1 .vfx-content { transform: scale(0.5); opacity: 0; transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .vfx-style-1.show .vfx-content { transform: scale(1); opacity: 1; animation: pulse-vfx-pro 2s infinite alternate; }
+        @keyframes pulse-vfx-pro { 0% { transform: scale(1); } 100% { transform: scale(1.05); } }
+        .vfx-6 { color: #2ecc71; text-shadow: 0 0 40px rgba(46,204,113,0.8), 0 15px 15px #000; }
+        .vfx-4 { color: #00a8ff; text-shadow: 0 0 40px rgba(0,168,255,0.8), 0 15px 15px #000; }
+        .vfx-w { color: #ff4757; text-shadow: 0 0 40px rgba(255,71,87,0.8), 0 15px 15px #000; }
+
+        /* 🔥 SECURITY & SETUP MODALS 🔥 */
+        #setup-modal, #expired-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; z-index: 10000; flex-direction: column; overflow-y: auto; padding: 20px; }
+        .setup-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(45deg, #0f172a, #1e1b4b, #020617); background-size: 400% 400%; animation: gradientBG 10s ease infinite; z-index: -1; }
+        @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+        .setup-card { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(15px); padding: 30px 20px; border-radius: 12px; text-align: center; border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 25px 50px rgba(0,0,0,0.5); max-width: 700px; width: 100%; margin: auto; }
+        
+        .setup-card h2 { color: #fff; font-family: 'Bebas Neue'; font-size: 35px; margin-bottom: 5px; letter-spacing: 2px; }
+        .setup-card p.subtitle { color: #00a8ff; font-family: 'Rajdhani'; font-size: 14px; margin-bottom: 20px; font-weight: bold; }
+        .setup-card input[type="text"], .setup-card input[type="password"] { width: 100%; max-width: 350px; padding: 12px; font-size: 20px; text-align: center; border-radius: 6px; margin-bottom: 20px; background: rgba(0,0,0,0.5); color: #fff; font-weight: bold; border: 2px solid #334155; }
+        .select-label { color: #fff; font-size: 13px; font-weight: 800; font-family: 'Rajdhani'; text-align: left; display: block; margin-bottom: 5px; width: 100%; max-width: 450px; margin-left: auto; margin-right: auto; text-transform: uppercase; }
+        .theme-select { width: 100%; max-width: 450px; padding: 10px; font-size: 15px; background: rgba(0,0,0,0.5); color: #fff; border: 1px solid #334155; border-radius: 6px; margin-bottom: 15px; font-family: 'Oswald', sans-serif; cursor: pointer; }
+        .pro-color-panel { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 20px; max-width: 600px; margin-left: auto; margin-right: auto;}
+        .color-side { flex: 1; min-width: 140px; background: rgba(0,0,0,0.4); padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05); }
+        .color-side h4 { font-family: 'Oswald'; margin-bottom: 10px; font-size: 14px; letter-spacing: 1px; color: #fff; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 5px;}
+        .c-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .c-row span { color: #a4b0be; font-size: 12px; font-weight: bold; font-family: 'Rajdhani';}
+        input[type="color"] { width: 35px; height: 25px; border: none; border-radius: 4px; cursor: pointer; background: transparent; }
+        
+        .action-btn-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 10px;}
+        .theme-btn { padding: 12px 20px; font-family: 'Oswald'; font-size: 15px; border: none; border-radius: 6px; cursor: pointer; color: #fff; flex: 1; min-width: 200px; }
+        .proceed-btn { background: linear-gradient(90deg, #ffc107, #ff9800); color: #000; max-width: 350px;}
+        .copy-btn { background: linear-gradient(90deg, #11998e, #38ef7d); }
+        .start-btn { background: linear-gradient(90deg, #fc4a1a, #f7b733); }
+        .lock-btn { background: linear-gradient(90deg, #e74c3c, #c0392b); max-width: 350px;}
+        .back-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); margin-top: 10px; max-width: 350px; display: inline-block;}
+        .small-txt { color: #a4b0be; font-size: 12px; margin-top: 15px; cursor: pointer; text-decoration: underline; font-family: 'Rajdhani'; font-weight: bold;}
+
+        #expired-screen { display: none; background: #000; }
+        .exp-msg { color: #ff4757; font-family: 'Oswald'; font-size: 40px; text-align: center; }
+    </style>
+</head>
+<body class="theme-3">
+
+    <div id="expired-screen">
+        <div class="exp-msg">❌ THIS LINK HAS EXPIRED ❌<br><span style="font-size: 20px; color:#a4b0be; font-family: 'Rajdhani';">Please generate a new link for security reasons.</span></div>
+    </div>
+
+    <div id="setup-modal">
+        <div class="setup-bg"></div>
+        
+        <div class="setup-card" id="login-step">
+            <h2>MAHI SPORTS PRO</h2>
+            <p class="subtitle">🔒 AUTHORIZED PERSONNEL ONLY</p>
+            <input type="password" id="login-pass-input" placeholder="ENTER SYSTEM PASSWORD" autocomplete="off">
+            <button class="theme-btn lock-btn" onclick="verifyLogin()">UNLOCK SYSTEM ➔</button>
+            <div class="small-txt" onclick="showChangePassScreen()">CHANGE PASSWORD?</div>
+        </div>
+
+        <div class="setup-card" id="change-pass-step" style="display: none;">
+            <h2>CHANGE PASSWORD</h2>
+            <p class="subtitle">VERIFY OLD PASSWORD TO CREATE A NEW ONE</p>
+            <input type="password" id="old-pass-input" placeholder="OLD PASSWORD" autocomplete="off">
+            <input type="password" id="new-pass-input" placeholder="NEW PASSWORD" autocomplete="off">
+            <input type="password" id="conf-pass-input" placeholder="CONFIRM NEW PASSWORD" autocomplete="off">
+            <button class="theme-btn proceed-btn" onclick="updatePassword()">SAVE NEW PASSWORD</button>
+            <br>
+            <button class="theme-btn back-btn" onclick="cancelChangePass()">⬅ CANCEL</button>
+        </div>
+
+        <div class="setup-card" id="step-1" style="display: none;">
+            <h2>MAHI SPORTS PRO 7.4</h2>
+            <p class="subtitle">✅ SYSTEM UNLOCKED - READY FOR BROADCAST</p>
+            <input type="text" id="match-id-input" placeholder="ENTER MATCH ID" autocomplete="off">
+            <button class="theme-btn proceed-btn" onclick="goToStep2()">PROCEED TO SETUP ➔</button>
+        </div>
+
+        <div class="setup-card" id="step-2" style="display: none;">
+            <h2>BROADCAST SETTINGS</h2>
+            
+            <span class="select-label">1. CHOOSE DESIGN (DYNAMIC LAYOUTS)</span>
+            <select id="theme-select" class="theme-select">
+                <option value="theme-1">1. 🏆 ICC PRO (Info Next To Score)</option>
+                <option value="theme-2">2. 🇮🇳 BCCI HOME (Round Logos, Info in Middle)</option>
+                <option value="theme-3">3. 🚀 IPL MODERN (Floating Blocks, Info at End)</option>
+                <option value="theme-4">4. 📐 STAR PRO (Slanted Logos & Boxes)</option>
+                <option value="theme-5">5. ⚡ PSL GLOW (Info Before Score)</option>
+                <option value="theme-6">6. 🌅 SA20 SUNSET (Gradient Round)</option>
+                <option value="theme-7">7. 💯 THE HUNDRED (Blocky Neon Green)</option>
+                <option value="theme-8">8. 💖 WPL PREMIUM (Pink Float)</option>
+                <option value="theme-9">9. 🏏 BBL NEON (Charcoal/Cyan)</option>
+                <option value="theme-10">10. 🔥 T20 BLAST (Aggressive Red/Black)</option>
+                <option value="theme-11">11. 🌴 CPL TROPICS (Pill Shape)</option>
+                <option value="theme-12">12. 🌍 WORLD CUP 23 (Navarasa)</option>
+                <option value="theme-13">13. 🏏 CLASSIC TEST (White/Crimson)</option>
+                <option value="theme-14">14. ⚪ PURE MINIMAL (Apple Style)</option>
+                <option value="theme-15">15. 🤖 CYBERPUNK (Sharp Neon Pink/Cyan)</option>
+                <option value="theme-16">16. 🕹️ RETRO ARCADE (Purple/Dashed)</option>
+                <option value="theme-17">17. 🧊 GLASSMORPHISM (Transparent Blur)</option>
+                <option value="theme-18">18. 🍂 GOLD LEAF (Dark Green & Gold)</option>
+                <option value="theme-19">19. ➡️ DYNAMIC ARROW (Right Pointing)</option>
+                <option value="theme-20">20. ★ FULL CUSTOM CONTROL (PRO) ★</option>
+            </select>
+
+            <span class="select-label">2. CHOOSE 4/6/W VFX STYLE</span>
+            <select id="vfx-select" class="theme-select">
+                <option value="vfx-style-1">💥 1. CLASSIC IMPACT (PULSE)</option>
+                <option value="vfx-style-2">⚡ 2. NEON GLOW</option>
+            </select>
+
+            <div class="pro-color-panel" id="custom-color-panel" style="display: none;">
+                <div class="color-side"><h4>📊 SCORE BOX</h4><div class="c-row"><span>BG</span><input type="color" id="score-bg" value="#000000"></div><div class="c-row"><span>Text</span><input type="color" id="score-text" value="#ffffff"></div></div>
+                <div class="color-side"><h4>ℹ️ INFO BOX</h4><div class="c-row"><span>BG</span><input type="color" id="info-bg" value="#222222"></div><div class="c-row"><span>Text</span><input type="color" id="info-text" value="#ffffff"></div></div>
+                <div class="color-side"><h4>🏏 BATTING</h4><div class="c-row"><span>BG</span><input type="color" id="bat-bg" value="#00a8ff"></div><div class="c-row"><span>Text</span><input type="color" id="bat-text" value="#ffffff"></div></div>
+                <div class="color-side"><h4>🥎 BOWLING</h4><div class="c-row"><span>BG</span><input type="color" id="bowl-bg" value="#ff4757"></div><div class="c-row"><span>Text</span><input type="color" id="bowl-text" value="#ffffff"></div></div>
+            </div>
+
+            <div class="action-btn-row">
+                <button class="theme-btn start-btn" onclick="startScorecard()">📺 START ON THIS SCREEN</button>
+                <button class="theme-btn copy-btn" onclick="copySecureLink()">🔗 COPY SECURE OBS LINK</button>
+            </div>
+            <button class="theme-btn back-btn" onclick="backToStep1()">⬅ BACK TO MATCH ID</button>
+        </div>
+    </div>
+
+    <div id="fullscreen-vfx" class="fullscreen-vfx vfx-style-1"><div id="vfx-content" class="vfx-content"></div></div>
+
+    <div class="broadcast-graphic" id="main-ui">
+        <div class="main-panel" id="scorecard">
+            <div class="logo-box" id="logo-bat-box"><img class="team-logo-img" id="logo-bat" src="" alt="BAT"></div>
+            <div class="score-box" id="score-box-content"><div class="team-name" id="team-sn">TEAM NAME</div><div class="score-line"><div id="main-score" class="main-score">0-0</div><div id="main-overs" class="overs">(0.0)</div><div id="pp-tag" class="pp-tag">P</div></div></div>
+            <div class="info-box" id="info-box-wrapper"><div id="info-box-content" class="fade-info">WAITING...</div></div>
+            <div class="bat-box" id="bat-box-content">
+                <div class="player-row striker"><div class="p-name-wrapper"><div id="bat1-name" class="p-name">STRIKER</div><span id="bat1-grade" class="p-grade"></span></div><div class="p-stats"><span id="bat1-r" class="p-runs">0</span><span id="bat1-b" class="p-balls">(0)</span></div></div>
+                <div class="player-row non-striker"><div class="p-name-wrapper"><div id="bat2-name" class="p-name">NON-STRIKER</div><span id="bat2-grade" class="p-grade"></span></div><div class="p-stats"><span id="bat2-r" class="p-runs">0</span><span id="bat2-b" class="p-balls">(0)</span></div></div>
+            </div>
+            <div class="bowl-box" id="bowl-box-content">
+                <div class="bw-row"><div class="p-name-wrapper" style="justify-content: flex-end;"><span id="bowl-grade" class="p-grade" style="margin-left:0; margin-right:6px;"></span><div id="bowl-name" class="bw-name">BOWLER</div></div><div class="p-stats"><span id="bowl-figs" class="bw-figs">0-0</span><span id="bowl-overs" class="bw-overs">(0.0)</span></div></div>
+                <div id="recent-balls" class="timeline"></div>
+            </div>
+            <div class="inline-msg-box" id="inline-msg-box"><div class="break-left-txt"><div class="inline-msg-txt" id="inline-break-msg">INNINGS BREAK</div><div class="inline-msg-sub" id="inline-break-sub">MATCH SUMMARY</div></div><div class="inline-target-box" id="inline-target-container"><div class="inline-target-lbl">TARGET</div><div class="inline-target-val" id="inline-target-val">--</div></div></div>
+            <div class="logo-box" id="logo-bowl-box"><img class="team-logo-img" id="logo-bowl" src="" alt="BOWL"></div>
+        </div>
+    </div>
+
+    <script>
+        let matchId = "";
+        let client = null;
+        let lastRecentOverStr = "";
+        let vfxTimer = null;
+        let infoDataArray = [];
+        let currentInfoIndex = 0;
+        let infoDisplayTimer = null;
+
+        // 🔥 SECURITY LOGIC 🔥
+        const DEFAULT_PASS_HASH = "bWFoaUAxMjM="; // Default: mahi@123
+        const SECRET_KEY = "MAHI786";
+
+        function getSavedPass() {
+            return localStorage.getItem('mahi_pro_sec_key') || DEFAULT_PASS_HASH;
+        }
+
+        function verifyLogin() {
+            let input = document.getElementById('login-pass-input').value;
+            if (btoa(input) === getSavedPass()) {
+                document.getElementById('login-step').style.display = 'none';
+                document.getElementById('step-1').style.display = 'block';
+            } else {
+                alert("❌ ACCESS DENIED! Incorrect Password.");
+            }
+        }
+
+        function showChangePassScreen() {
+            document.getElementById('login-step').style.display = 'none';
+            document.getElementById('change-pass-step').style.display = 'block';
+        }
+
+        function cancelChangePass() {
+            document.getElementById('change-pass-step').style.display = 'none';
+            document.getElementById('login-step').style.display = 'block';
+        }
+
+        function updatePassword() {
+            let oldP = document.getElementById('old-pass-input').value;
+            let newP = document.getElementById('new-pass-input').value;
+            let confP = document.getElementById('conf-pass-input').value;
+
+            if (btoa(oldP) !== getSavedPass()) {
+                alert("❌ OLD PASSWORD IS INCORRECT!"); return;
+            }
+            if (newP.length < 4) {
+                alert("⚠️ NEW PASSWORD MUST BE AT LEAST 4 CHARACTERS!"); return;
+            }
+            if (newP !== confP) {
+                alert("❌ NEW PASSWORD AND CONFIRM PASSWORD DO NOT MATCH!"); return;
+            }
+
+            localStorage.setItem('mahi_pro_sec_key', btoa(newP));
+            alert("✅ PASSWORD SUCCESSFULLY CHANGED!");
+            
+            document.getElementById('old-pass-input').value = "";
+            document.getElementById('new-pass-input').value = "";
+            document.getElementById('conf-pass-input').value = "";
+            cancelChangePass();
+        }
+
+        // Add Enter Key Support for Login
+        document.getElementById("login-pass-input").addEventListener("keypress", function(event) {
+            if (event.key === "Enter") { event.preventDefault(); verifyLogin(); }
+        });
+
+
+        // OBS Encryption Functions
+        function encryptToken(obj) {
+            let str = JSON.stringify(obj);
+            let encoded = "";
+            for (let i = 0; i < str.length; i++) { encoded += String.fromCharCode(str.charCodeAt(i) ^ SECRET_KEY.charCodeAt(i % SECRET_KEY.length)); }
+            return btoa(encoded).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function decryptToken(hash) {
+            let base64 = hash.replace(/-/g, '+').replace(/_/g, '/');
+            while (base64.length % 4) { base64 += '='; }
+            let decodedStr = atob(base64);
+            let result = "";
+            for (let i = 0; i < decodedStr.length; i++) { result += String.fromCharCode(decodedStr.charCodeAt(i) ^ SECRET_KEY.charCodeAt(i % SECRET_KEY.length)); }
+            return JSON.parse(result);
+        }
+
+        document.getElementById('theme-select').addEventListener('change', function() {
+            if(this.value === 'theme-20') document.getElementById('custom-color-panel').style.display = 'flex';
+            else document.getElementById('custom-color-panel').style.display = 'none';
+        });
+
+        window.onload = function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            
+            // If opening in OBS via Token
+            if(urlParams.has('token')) {
+                document.getElementById('setup-modal').style.display = 'none'; // OBS DOES NOT NEED PASSWORD
+                try {
+                    let config = decryptToken(urlParams.get('token'));
+                    if (config.exp && Date.now() > config.exp) {
+                        document.getElementById('expired-screen').style.display = 'flex';
+                        return;
+                    }
+                    matchId = config.m;
+                    const theme = config.t || 'theme-3'; 
+                    const vfxTheme = config.v || 'vfx-style-1';
+                    
+                    document.getElementById('fullscreen-vfx').className = `fullscreen-vfx ${vfxTheme}`;
+
+                    if (theme === 'theme-20') {
+                        document.documentElement.style.setProperty('--bat-bg', config.bb || '#00a8ff');
+                        document.documentElement.style.setProperty('--bat-text', config.bt || '#ffffff');
+                        document.documentElement.style.setProperty('--bowl-bg', config.wb || '#ff4757');
+                        document.documentElement.style.setProperty('--bowl-text', config.wt || '#ffffff');
+                        document.documentElement.style.setProperty('--score-bg', config.sb || '#000000');
+                        document.documentElement.style.setProperty('--score-text', config.st || '#ffffff');
+                        document.documentElement.style.setProperty('--info-bg', config.ib || '#222222');
+                        document.documentElement.style.setProperty('--info-text', config.it || '#ffffff');
+                    }
+
+                    document.body.className = theme;
+                    const mainUi = document.getElementById('main-ui');
+                    mainUi.style.display = 'flex';
+                    setTimeout(() => { mainUi.classList.add('show-ui'); }, 10); 
+                    startMQTT(); 
+                } catch(e) { 
+                    alert("❌ ERROR: Invalid or Corrupted Token."); 
+                }
+            } 
+            // If opening directly (Setup Mode)
+            else {
+                document.getElementById('setup-modal').style.display = 'flex';
+                document.getElementById('login-step').style.display = 'block';
+            }
+        };
+
+        function startScorecard() {
+            let selectedTheme = document.getElementById('theme-select').value;
+            let selectedVFX = document.getElementById('vfx-select').value;
+            document.getElementById('fullscreen-vfx').className = `fullscreen-vfx ${selectedVFX}`;
+            finalize(selectedTheme);
+        }
+
+        function copySecureLink() {
+            let theme = document.getElementById('theme-select').value;
+            let vfx = document.getElementById('vfx-select').value;
+            let url = window.location.href.split('?')[0]; 
+            
+            if(url.startsWith('file://')) { 
+                alert("⚠️ Please upload this file to the internet first."); 
+                return; 
+            }
+            
+            let config = { 
+                m: matchId, 
+                t: theme, 
+                v: vfx,
+                exp: Date.now() + (48 * 60 * 60 * 1000) 
+            };
+
+            if(theme === 'theme-20') {
+                config.bb = document.getElementById('bat-bg').value; config.bt = document.getElementById('bat-text').value;
+                config.wb = document.getElementById('bowl-bg').value; config.wt = document.getElementById('bowl-text').value;
+                config.sb = document.getElementById('score-bg').value; config.st = document.getElementById('score-text').value;
+                config.ib = document.getElementById('info-bg').value; config.it = document.getElementById('info-text').value;
+            }
+
+            let encryptedToken = encryptToken(config);
+            let fullUrl = url + "?token=" + encryptedToken;
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(fullUrl).then(() => { 
+                    alert("✅ SECURE OBS LINK COPIED!"); 
+                }).catch(err => { prompt("Copy Secure Link Here:", fullUrl); });
+            } else { prompt("Copy Secure Link Here:", fullUrl); }
+        }
+
+        function goToStep2() {
+            matchId = document.getElementById('match-id-input').value.trim();
+            if(!matchId) return alert("Please enter Match ID!");
+            document.getElementById('step-1').style.display = 'none';
+            document.getElementById('step-2').style.display = 'block';
+            startMQTT(); 
+        }
+        function backToStep1() {
+            document.getElementById('step-1').style.display = 'block';
+            document.getElementById('step-2').style.display = 'none';
+        }
+
+        function finalize(theme) {
+            if (theme === 'theme-20') {
+                document.documentElement.style.setProperty('--bat-bg', document.getElementById('bat-bg').value);
+                document.documentElement.style.setProperty('--bat-text', document.getElementById('bat-text').value);
+                document.documentElement.style.setProperty('--bowl-bg', document.getElementById('bowl-bg').value);
+                document.documentElement.style.setProperty('--bowl-text', document.getElementById('bowl-text').value);
+                document.documentElement.style.setProperty('--score-bg', document.getElementById('score-bg').value);
+                document.documentElement.style.setProperty('--score-text', document.getElementById('score-text').value);
+                document.documentElement.style.setProperty('--info-bg', document.getElementById('info-bg').value);
+                document.documentElement.style.setProperty('--info-text', document.getElementById('info-text').value);
+            }
+            document.body.className = theme;
+            document.getElementById('setup-modal').style.display = 'none';
+            const mainUi = document.getElementById('main-ui');
+            mainUi.style.display = 'flex';
+            setTimeout(() => { mainUi.classList.add('show-ui'); }, 10);
+        }
+
+        function generateShortName(name) { return name ? name.substring(0, 15).toUpperCase() : "TEAM"; }
+
+        function triggerMegaVFX(typeClass, text, bgClass) {
+            const vfxBox = document.getElementById('fullscreen-vfx');
+            const vfxContent = document.getElementById('vfx-content');
+            
+            vfxBox.classList.remove('vfx-bg-w', 'vfx-bg-6', 'vfx-bg-4');
+            vfxContent.className = 'vfx-content ' + typeClass;
+            vfxContent.textContent = text;
+            
+            if(bgClass) vfxBox.classList.add(bgClass);
+            vfxBox.classList.add('show');
+            
+            if(vfxTimer) clearTimeout(vfxTimer);
+            vfxTimer = setTimeout(() => { vfxBox.classList.remove('show'); }, 5000); 
+        }
+
+        function startInfoBoxRotator() {
+            if(infoDisplayTimer) clearInterval(infoDisplayTimer);
+            infoDisplayTimer = setInterval(() => {
+                if(infoDataArray.length > 0) {
+                    currentInfoIndex = (currentInfoIndex + 1) % infoDataArray.length;
+                    const box = document.getElementById('info-box-content');
+                    box.innerHTML = infoDataArray[currentInfoIndex];
+                    box.style.animation = 'none';
+                    box.offsetHeight; 
+                    box.style.animation = 'fadeInfoAnim 0.5s ease-in-out';
+                }
+            }, 12000); 
+        }
+
+        function cleanSummaryText(text) {
+            if(!text) return "";
+            let cleanText = text.toUpperCase();
+            if(cleanText.includes('DLS')) { cleanText = cleanText.split('(')[0].split('[')[0].split('DLS')[0]; }
+            return cleanText.trim();
+        }
+
+        function formatTossText(tossStr) {
+            if(!tossStr) return "";
+            return tossStr.toUpperCase().replace(" WON THE TOSS AND ELECTED TO ", " OPTED TO ").replace(" WON THE TOSS AND DECIDED TO ", " OPTED TO ");
+        }
+
+        function extractAndApplyGrade(rawName, nameElemId, gradeElemId) {
+            if (!rawName) return;
+            let name = rawName;
+            let grade = "";
+            const match = name.match(/\b(B1|B2|B3)\b/i);
+            
+            if (match) {
+                grade = match[1].toUpperCase();
+                name = name.replace(match[0], '').replace(/[()-\s]+$/, '').trim();
+            }
+            
+            document.getElementById(nameElemId).textContent = name;
+            const gradeEl = document.getElementById(gradeElemId);
+            
+            if (gradeEl) {
+                if (grade) {
+                    gradeEl.textContent = grade;
+                    gradeEl.className = 'p-grade ' + grade.toLowerCase() + '-grade';
+                    gradeEl.style.display = 'inline-block';
+                } else {
+                    gradeEl.style.display = 'none';
+                }
+            }
+        }
+
+        function processScoreData(raw) {
+            try {
+                const jsonStart = raw.indexOf('{');
+                if(jsonStart === -1) return;
+                const d = JSON.parse(raw.substring(jsonStart)).data;
+                if(!d) return;
+
+                const batTeam = d.current_inning === 1 ? d.team_a : d.team_b;
+                const bowlTeam = d.current_inning === 1 ? d.team_b : d.team_a;
+                const inn = batTeam.innings[0].summary;
+                const runs = parseInt(inn.score.split('/')[0]) || 0;
+                const wickets = parseInt(inn.score.split('/')[1]) || 0;
+
+                let totalOvers = 20; 
+                if (d.overs) { totalOvers = parseInt(d.overs); } 
+                else if (d.match_summary && d.match_summary.overs) { totalOvers = parseInt(d.match_summary.overs); }
+                
+                let currentOversBowled = parseFloat(inn.over.replace(/[()]/g, '').trim()) || 0;
+
+                let isOverlayActive = false;
+                let overlayMainText = "INNINGS BREAK";
+                let overlaySubText = "MATCH SUMMARY";
+                let targetScoreVal = "--";
+                let showTargetBlock = true;
+                
+                let s1 = d.status ? d.status.toUpperCase() : "";
+                let s2 = d.match_status ? d.match_status.toUpperCase() : "";
+                let s3 = (d.match_summary && d.match_summary.summary) ? d.match_summary.summary.toUpperCase() : "";
+                let s4 = (d.match_summary && d.match_summary.status) ? d.match_summary.status.toUpperCase() : "";
+
+                let autoInningsBreak = false;
+                if (d.current_inning === 1 && (wickets >= 10 || currentOversBowled >= totalOvers)) {
+                    autoInningsBreak = true;
+                }
+
+                if (s1.includes("WON") || s2.includes("WON") || s3.includes("WON") || s4.includes("WON") ||
+                    s1.includes("TIE") || s3.includes("TIE") || s1.includes("DRAWN") || s3.includes("DRAWN") || 
+                    s1 === "COMPLETED" || s2 === "COMPLETED") {
+                    
+                    isOverlayActive = true;
+                    let winText = s3 || s1 || s2 || "MATCH COMPLETE";
+                    overlayMainText = cleanSummaryText(winText); 
+                    overlaySubText = "POST MATCH";
+                    showTargetBlock = false; 
+                } 
+                else if (d.is_inning_over || s1.includes("BREAK") || s2.includes("BREAK") || s3.includes("BREAK") || s4.includes("BREAK") || s1.includes("END OF") || autoInningsBreak) {
+                    
+                    isOverlayActive = true; 
+
+                    if (d.current_inning === 2 && d.batsmen && d.batsmen.sb && !s3.includes("BREAK")) {
+                        isOverlayActive = false; 
+                    } else if (d.current_inning === 1 || autoInningsBreak) {
+                        overlayMainText = "INNINGS BREAK";
+                        overlaySubText = `${bowlTeam.name.toUpperCase()} TO BAT NEXT`;
+                        let calculatedTarget = parseInt(runs) + 1;
+                        let apiTarget = (d.match_summary && d.match_summary.target) ? d.match_summary.target : d.target;
+                        if (apiTarget && apiTarget !== "-" && !isNaN(parseInt(apiTarget))) { targetScoreVal = apiTarget; } else { targetScoreVal = calculatedTarget; }
+                    } else {
+                        overlayMainText = "INNINGS BREAK";
+                        let breakText = s3 || s4 || s1 || s2;
+                        if (breakText.includes("BREAK") || breakText.includes("END OF")) { overlayMainText = cleanSummaryText(breakText); }
+                        showTargetBlock = false; 
+                    }
+                } else if (d.current_inning === 2 && (!d.batsmen || !d.batsmen.sb)) {
+                    isOverlayActive = true;
+                    overlayMainText = "INNINGS BREAK";
+                    overlaySubText = "WAITING FOR BATSMEN...";
+                }
+
+                document.getElementById('logo-bat').src = batTeam.logo || `https://ui-avatars.com/api/?name=${batTeam.name}&background=random&color=000&bold=true`;
+                document.getElementById('logo-bowl').src = bowlTeam.logo || `https://ui-avatars.com/api/?name=${bowlTeam.name}&background=random&color=000&bold=true`;
+
+                if (isOverlayActive) {
+                    document.getElementById('inline-msg-box').style.display = 'flex';
+                    document.getElementById('inline-break-msg').textContent = overlayMainText;
+                    document.getElementById('inline-break-sub').textContent = overlaySubText;
+                    
+                    if (showTargetBlock && targetScoreVal !== "--") {
+                        document.getElementById('inline-target-container').style.display = 'flex';
+                        document.getElementById('inline-target-val').textContent = targetScoreVal;
+                    } else { document.getElementById('inline-target-container').style.display = 'none'; }
+                } else {
+                    document.getElementById('inline-msg-box').style.display = 'none';
+                }
+
+                let isPP = false;
+                if (d.powerplay === 1 || d.is_powerplay === 1 || (d.powerplay && d.powerplay.is_active)) { isPP = true; }
+                document.getElementById('pp-tag').style.display = isPP ? 'flex' : 'none';
+
+                const crr = inn.rr || '0.00';
+                
+                let rawToss = d.toss || (d.match_summary && d.match_summary.toss) || "";
+                let cleanToss = formatTossText(rawToss);
+                
+                if(d.current_inning === 1) {
+                    let projScore = 0;
+                    if (d.projected_score) { projScore = d.projected_score; }
+                    else if (inn.projected_score) { projScore = inn.projected_score; }
+                    else { projScore = Math.round(parseFloat(crr) * totalOvers); }
+                    if(isNaN(projScore)) projScore = 0;
+                    
+                    infoDataArray = [
+                        `<div style="font-size:12px; font-weight:700;">CURRENT RR</div><div style="font-size:26px; font-weight:bold; font-family:'Oswald'; line-height: 1;">${crr}</div>`,
+                        `<div style="font-size:12px; font-weight:700; white-space: nowrap;">PROJ SCORE (${totalOvers} OV)</div><div style="font-size:26px; font-weight:bold; font-family:'Oswald'; line-height: 1;">${projScore}</div>`
+                    ];
+                } else {
+                    const target = (d.match_summary && d.match_summary.target) ? d.match_summary.target : "0";
+                    const rrr = (d.match_summary && d.match_summary.rrr) ? d.match_summary.rrr : "0.00";
+                    let summaryText = s3 ? s3 : `CHASING ${target}`;
+                    let equationText = cleanSummaryText(summaryText.replace("RUNS IN", "IN")); 
+                    
+                    infoDataArray = [
+                        `<div style="font-size:13px; font-weight:700; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;">TARGET: <span>${target}</span></div><div style="font-size:12px; margin-top:2px; font-weight:700; white-space: nowrap;">CRR <span>${crr}</span> | RRR <span>${rrr}</span></div>`,
+                        `<div style="font-size:13px; font-family:'Bebas Neue'; line-height: 1.1; margin-top: 1px; letter-spacing: 1px;">MATCH EQUATION</div><div style="font-size:14px; font-weight:bold; font-family:'Oswald'; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;">${equationText}</div>`
+                    ];
+                }
+
+                if (cleanToss) {
+                    infoDataArray.unshift(`<div style="font-size:11px; font-weight:800; color: #ffeb3b; letter-spacing:1px;">MATCH TOSS</div><div style="font-size:12px; font-weight:bold; font-family:'Oswald'; line-height: 1.2; text-align:center; padding: 0 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">${cleanToss}</div>`);
+                }
+
+                const currentBoxHtml = document.getElementById('info-box-content').innerHTML;
+                if(currentBoxHtml.includes("FETCHING") && infoDataArray.length > 0) { document.getElementById('info-box-content').innerHTML = infoDataArray[0]; }
+
+                document.getElementById('team-sn').textContent = generateShortName(batTeam.name);
+                document.getElementById('main-score').textContent = inn.score.replace('/', '-');
+                document.getElementById('main-overs').textContent = `(${inn.over.replace(/[()]/g, '').trim()})`;
+
+                if(d.batsmen && d.batsmen.sb) {
+                    extractAndApplyGrade(d.batsmen.sb.name, 'bat1-name', 'bat1-grade');
+                    document.getElementById('bat1-r').textContent = d.batsmen.sb.runs;
+                    document.getElementById('bat1-b').textContent = `(${d.batsmen.sb.balls})`;
+                    if(d.batsmen.nsb) {
+                        extractAndApplyGrade(d.batsmen.nsb.name, 'bat2-name', 'bat2-grade');
+                        document.getElementById('bat2-r').textContent = d.batsmen.nsb.runs;
+                        document.getElementById('bat2-b').textContent = `(${d.batsmen.nsb.balls})`;
+                    }
+                }
+
+                if(d.bowlers && d.bowlers.sb) {
+                    extractAndApplyGrade(d.bowlers.sb.name, 'bowl-name', 'bowl-grade');
+                    document.getElementById('bowl-figs').textContent = `${d.bowlers.sb.wickets}-${d.bowlers.sb.runs}`;
+                    document.getElementById('bowl-overs').textContent = `(${d.bowlers.sb.overs})`;
+                }
+
+                if(d.recent_over) {
+                    const currentRecentOverStr = d.recent_over;
+                    if (lastRecentOverStr !== "" && currentRecentOverStr !== lastRecentOverStr) {
+                        const balls = currentRecentOverStr.split("|").pop().trim().split(" ").filter(b => b !== "");
+                        if(balls.length > 0) {
+                            const latestBall = balls[balls.length - 1].toLowerCase();
+                            if (latestBall.includes('w') && !latestBall.includes('wd')) { triggerMegaVFX('vfx-w', 'WICKET!', 'vfx-bg-w'); } 
+                            else if (latestBall.includes('6')) { triggerMegaVFX('vfx-6', 'SIX!', 'vfx-bg-6'); } 
+                            else if (latestBall.includes('4')) { triggerMegaVFX('vfx-4', 'FOUR!', 'vfx-bg-4'); }
+                        }
+                    }
+                    lastRecentOverStr = currentRecentOverStr;
+
+                    const rbBox = document.getElementById('recent-balls');
+                    rbBox.innerHTML = "";
+                    let ballsArray = currentRecentOverStr.split("|").pop().trim().split(" ").filter(b => b !== "").slice(-6);
+                    
+                    ballsArray.forEach(b => {
+                        const div = document.createElement('div');
+                        let bClass = "";
+                        let bl = b.toLowerCase();
+                        if(bl.includes('wd') || bl.includes('nb')) bClass = 'b-ex'; 
+                        else if(bl.includes('6')) bClass = 'b-6';
+                        else if(bl.includes('4')) bClass = 'b-4';
+                        else if(bl.includes('w')) bClass = 'b-w';
+                        
+                        div.className = `ball ${bClass}`;
+                        div.textContent = b.toUpperCase();
+                        rbBox.appendChild(div);
+                    });
+                }
+            } catch (e) {}
+        }
+
+        function startMQTT() {
+            if(client) client.end();
+            let savedData = localStorage.getItem("mahi_match_" + matchId);
+            if (savedData) { processScoreData(savedData); } 
+            else { document.getElementById('info-box-content').innerHTML = `<div style="font-size:12px; font-weight:bold; letter-spacing:1px; animation: blink 0.5s infinite alternate;">SYNCING...</div><div style="font-size:10px; font-weight:bold;">FETCHING LIVE</div>`; }
+
+            client = mqtt.connect("wss://axkvj8kbcq.cricheroes.in:8884/mqtt", { keepalive: 10, clean: true, reconnectPeriod: 500, connectTimeout: 2000, protocolVersion: 4 });
+            client.on("connect", () => { client.subscribe(`webminiscorecard-${matchId}`, { qos: 1 }); startInfoBoxRotator(); });
+            client.on("message", (topic, message) => {
+                const raw = message.toString();
+                localStorage.setItem("mahi_match_" + matchId, raw);
+                processScoreData(raw);
+            });
+        }
+    </script>
+</body>
+</html>
